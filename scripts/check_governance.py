@@ -11,13 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = re.compile(r"[0-9a-f]{40}")
-TASK_STATUSES = {"PLANNED", "IN PROGRESS", "READY FOR B REVIEW", "FIX REQUIRED"}
-SLICE_STATUSES = {"PLANNED", "ACTIVE", "FIX REQUIRED", "READY FOR A REVIEW", "PASS / CLOSED"}
-WORKFLOW_FILES = (
-    "docs/agent-experience/slice-owner-architect-final-reviewer.md",
-    "docs/agent-experience/task-planner-reviewer.md",
-    "docs/agent-experience/developer-implementation-role.md",
-)
+TASK_STATUSES = {"PLANNED", "IN PROGRESS", "READY FOR REVIEW", "FIX REQUIRED"}
+SLICE_STATUSES = {"PLANNED", "ACTIVE", "FIX REQUIRED", "READY FOR REVIEW", "PASS / CLOSED"}
 # Only maintained governance files are required; retired plans live in Git history.
 REQUIRED_FILES = (
     "AGENTS.md", "CLAUDE.md", "README.md", "SLICE.md", "TASK.md",
@@ -75,7 +70,7 @@ def roadmap_rows(document: str) -> dict[int, str]:
 
 def check_files() -> None:
     seen: set[str] = set()
-    for name in (*REQUIRED_FILES, *WORKFLOW_FILES):
+    for name in REQUIRED_FILES:
         relative = Path(name)
         if relative.is_absolute() or ".." in relative.parts or name in seen:
             raise ValueError("Invalid or duplicate governance path")
@@ -84,8 +79,7 @@ def check_files() -> None:
         seen.add(name)
         path = ROOT / relative
         if not path.is_file() or path.is_symlink():
-            kind = "workflow file" if name in WORKFLOW_FILES else "file"
-            raise ValueError(f"Required {kind} missing or symbolic: {name}")
+            raise ValueError(f"Required file missing or symbolic: {name}")
 
 
 def check(bootstrap: bool) -> None:
@@ -126,7 +120,7 @@ def check(bootstrap: bool) -> None:
     if implementation != "NOT SET":
         require_ancestor(implementation, head, "Implementation Head")
         require_ancestor(base, implementation, "Slice Base SHA")
-    if status in {"READY FOR A REVIEW", "PASS / CLOSED"} and implementation == "NOT SET":
+    if status in {"READY FOR REVIEW", "PASS / CLOSED"} and implementation == "NOT SET":
         raise ValueError("Final review/closure requires a real Implementation Head")
     expected_row = status if status in {"PLANNED", "PASS / CLOSED"} else "ACTIVE"
     if rows.get(slice_id) != expected_row:

@@ -45,7 +45,7 @@ class GovernanceTests(unittest.TestCase):
         cls.seed = Path(cls.shared.name) / "seed"
         cls.seed.mkdir()
         checker = runpy.run_path(str(ROOT / "scripts/check_governance.py"))
-        paths = [*checker["REQUIRED_FILES"], *checker["WORKFLOW_FILES"]]
+        paths = list(checker["REQUIRED_FILES"])
         for name in paths:
             target = cls.seed / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -59,7 +59,7 @@ class GovernanceTests(unittest.TestCase):
         cls.task = (
             "# Fixture Task\n\nTask ID: 1.1\nParent Slice: 1\n"
             "Status: PLANNED\nTask Base: NOT SET\n"
-            "Difficulty: High\nTest Level: T4\nPlanner / Reviewer: B\n"
+            "Difficulty: High\nTest Level: T4\n"
         )
         (cls.seed / "TASK.md").write_text(NO_TASK, encoding="utf-8")
         roadmap = cls.seed / "docs/roadmap.md"
@@ -123,6 +123,11 @@ class GovernanceTests(unittest.TestCase):
 
     def test_active_task_accepts_ancestor_bases(self) -> None:
         self.assert_guard(True, "PASS: committed")
+
+    def test_task_ready_for_review(self) -> None:
+        replace_field(self.repo / "TASK.md", "Status", "READY FOR REVIEW")
+        self.checkpoint()
+        self.assert_guard(True)
 
     def test_committed_planned_without_task(self) -> None:
         self.planned()
@@ -211,10 +216,6 @@ class GovernanceTests(unittest.TestCase):
         self.assertIn("planning files only", result.stdout)
         self.assertFalse((self.repo / ".git").exists())
 
-    def test_missing_role_document_is_rejected(self) -> None:
-        (self.repo / "docs/agent-experience/task-planner-reviewer.md").unlink()
-        self.assert_guard(False, "Required workflow file missing")
-
     def test_local_proposal_content_does_not_affect_governance(self) -> None:
         proposal = self.repo / LOCAL_PROPOSAL
         proposal.write_text("Local reference draft.\n", encoding="utf-8")
@@ -268,10 +269,17 @@ class GovernanceTests(unittest.TestCase):
         self.assert_guard(False, "Required file missing or symbolic")
 
     def test_review_requires_implementation(self) -> None:
-        replace_field(self.repo / "SLICE.md", "Status", "READY FOR A REVIEW")
+        replace_field(self.repo / "SLICE.md", "Status", "READY FOR REVIEW")
         (self.repo / "TASK.md").write_text(NO_TASK, encoding="utf-8")
         self.checkpoint()
         self.assert_guard(False, "requires a real Implementation Head")
+
+    def test_slice_ready_for_review_with_implementation(self) -> None:
+        replace_field(self.repo / "SLICE.md", "Status", "READY FOR REVIEW")
+        replace_field(self.repo / "SLICE.md", "Implementation Head", self.activation)
+        (self.repo / "TASK.md").write_text(NO_TASK, encoding="utf-8")
+        self.checkpoint()
+        self.assert_guard(True)
 
     def test_corrective_slice_requires_task(self) -> None:
         replace_field(self.repo / "SLICE.md", "Status", "FIX REQUIRED")
